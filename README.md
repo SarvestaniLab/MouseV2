@@ -19,6 +19,7 @@ single place for the paper's public data links and analysis code.
 | Paper figure | What it shows | Code | Data |
 | --- | --- | --- | --- |
 | **Figure 2** | Retinotopic (elastic-net) simulations of a single complex V2 | [`Figure2/`](Figure2/) | Simulated |
+| **Figure 3** (panels F–G) | Tuning differences among HVAs after accounting for retinotopy: a reanalysis of Han et al. (2022) | [`Figure3/`](Figure3/) | Bundled derived table; source data from [Han et al., 2022 (Figshare)](https://doi.org/10.6084/m9.figshare.18415925) and [Zhuang et al., 2017](https://doi.org/10.7554/eLife.18372) |
 | **Figure 4** | The OpenScope dataset and example neurons | [`ephys_getting_started.ipynb`](ephys_getting_started.ipynb), [`02_ophys_getting_started.ipynb`](02_ophys_getting_started.ipynb) | [DANDI:001568](https://dandiarchive.org/dandiset/001568), [DANDI:001709](https://dandiarchive.org/dandiset/001709) |
 | **Figure 5** | A within-V1 benchmark for functional differences among HVAs | [`Figure5/`](Figure5/) | Bundled tables; raw recordings from [DANDI:001568](https://dandiarchive.org/dandiset/001568) and the [Allen Visual Coding – Neuropixels](https://allensdk.readthedocs.io/en/latest/visual_coding_neuropixels.html) dataset |
 
@@ -27,12 +28,22 @@ MouseV2/
 ├── README.md                        this page, plus full dataset documentation below
 ├── ephys_getting_started.ipynb      stream and explore one Neuropixels session
 ├── 02_ophys_getting_started.ipynb   stream and explore one two-photon session
-├── Figure5/                         self-contained reproduction of Figure 5
-│   ├── README.md                    build, full reconstruction, and raw re-extraction
-│   ├── Figure5.py                   quick build from the bundled, hash-locked tables
-│   ├── reproduce.py                 full reconstruction (5,000 bootstrap replicates)
+├── Figure2/                         retinotopy simulations and frozen Figure 2 composition
+│   ├── README.md                    render, retrain, and rebuild instructions
+│   ├── reproduce.py                 rebuild the figure and check it against frozen hashes
+│   ├── replay_learning.py           retrain the selected model (GPU)
 │   └── ...
-└── Figure2/                         retinotopy simulations and frozen Figure 2 composition
+├── Figure3/                         reproduction of Figure 3 panels F and G
+│   ├── README.md                    quick start, scope, and references
+│   ├── refine_panels_fg.py          selected manuscript analysis
+│   ├── generate_panels_fg.py        secondary censored-normal (Tobit) analysis
+│   ├── source_reconstruction/       rebuild the bundled table from public Han et al. files
+│   └── ...
+└── Figure5/                         self-contained reproduction of Figure 5
+    ├── README.md                    build, full reconstruction, and raw re-extraction
+    ├── Figure5.py                   quick build from the bundled, hash-locked tables
+    ├── reproduce.py                 full reconstruction (5,000 bootstrap replicates)
+    └── ...
 ```
 
 ## Getting started
@@ -61,8 +72,32 @@ cd ..
 ```
 
 See [Figure 2 reproduction instructions](Figure2/REPRODUCING.md) for model training
-and tests, and [known limitations](Figure2/KNOWN_LIMITATIONS.md) for outstanding
-scientific and release reviews. This is a review draft, not a finalized release.
+and tests, and [known limitations](Figure2/KNOWN_LIMITATIONS.md) for scientific and
+reproduction caveats.
+
+### Reproduce Figure 3 (panels F and G)
+
+Figure 3F/G uses Python 3.11 or later (validated with 3.13) and the exact versions in
+[`Figure3/requirements.txt`](Figure3/requirements.txt):
+
+```bash
+cd Figure3
+python -m venv .venv
+source .venv/bin/activate                  # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
+python refine_panels_fg.py
+python -m unittest discover -s tests -v    # numerical regression tests
+cd ..
+```
+
+This reproduces the selected manuscript analysis (the preserved manual registration
+and the historical MATLAB plane-fitting equations) and writes the figure, a numerical
+summary, and a hash manifest to `Figure3/output/`. A corrected censored-normal (Tobit)
+fit is kept as a labeled secondary analysis. See the
+[Figure 3 reproduction instructions](Figure3/REPRODUCING.md),
+[data provenance](Figure3/DATA.md), the
+[public-source reconstruction](Figure3/SOURCE_RECONSTRUCTION.md), and
+[known limitations](Figure3/KNOWN_LIMITATIONS.md).
 
 ### Explore the OpenScope data (Figure 4)
 
@@ -99,10 +134,18 @@ the full statistical reconstruction, and re-extraction from the raw NWB recordin
 | --- | --- | --- |
 | OpenScope MouseV2 – Ephys | Neuropixels 1.0 recordings at four V1 locations; 8 mice | [DANDI:001568](https://dandiarchive.org/dandiset/001568) |
 | OpenScope MouseV2 – Ophys | Two-photon mesoscope imaging at 12 V1 locations; 6 mice | [DANDI:001709](https://dandiarchive.org/dandiset/001709) |
+| Han et al. (2022) spatiotemporal tuning | Two-photon SF/TF tuning across mouse visual areas ([Han et al., 2022](https://doi.org/10.1038/s41467-022-29656-z)); reanalyzed in Figure 3F/G after registration to the [Zhuang et al. (2017)](https://doi.org/10.7554/eLife.18372) retinotopic maps | [Figshare](https://doi.org/10.6084/m9.figshare.18415925); compact derived table bundled in [`Figure3/data/`](Figure3/data/) |
 | Allen Brain Observatory Visual Coding – Neuropixels | V1 and HVA recordings ([Siegle et al., 2021](https://doi.org/10.1038/s41586-020-03171-x)); used in Figure 5 | [AllenSDK documentation](https://allensdk.readthedocs.io/en/latest/visual_coding_neuropixels.html) |
 
 Both OpenScope dandisets are open and documented in detail
 [below](#the-openscope-dataset).
+
+## License
+
+*To be added before release.* The Figure 2 and Figure 3 packages both note that the
+repository does not yet carry a software license. Third-party source data (Allen
+Institute, Han et al. 2022, Zhuang et al. 2017) keep their own terms; see each
+figure's `DATA.md`.
 
 ## Citation
 
@@ -169,7 +212,7 @@ The behavioral and imaging apparatus for the ephys dataset is shown below.
   <img width="556" height="355" alt="figure3_ephys" src="https://github.com/user-attachments/assets/b09c7ade-fbc4-49ac-88e6-d15d9341a95e" />
 </p>
 
-**Imaging** Recordings were performed using Neuropixels 1.0 probes. Up to six probes were inserted to 3.1 mm and retracted by 100 µm. The 348 closet recording sites to the probe tip were sampled using Open Ephys. Each mouse was recorded once.
+**Recording** Recordings were performed using Neuropixels 1.0 probes. Four probes were inserted to 3.1 mm and retracted by 100 µm. The 384 closest recording sites to the probe tip were sampled using Open Ephys. Each mouse was recorded once.
 
 **Data pre-processing** Spikes were sorted with Kilosort 4. Data is distributed in the Neurodata Without Borders format, with each unit (neuron) containing the spike times and the probe it was recorded from. 
 
