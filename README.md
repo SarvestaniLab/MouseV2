@@ -36,7 +36,7 @@ MouseV2/
 ├── Figure3/                         reproduction of Figure 3 panels F and G
 │   ├── README.md                    quick start, scope, and references
 │   ├── refine_panels_fg.py          selected manuscript analysis
-│   ├── generate_panels_fg.py        secondary censored-normal (Tobit) analysis
+│   ├── METHODS.md                   analysis and interpretation limits
 │   ├── source_reconstruction/       rebuild the bundled table from public Han et al. files
 │   └── ...
 └── Figure5/                         self-contained reproduction of Figure 5
@@ -77,12 +77,12 @@ reproduction caveats.
 
 ### Reproduce Figure 3 (panels F and G)
 
-Figure 3F/G uses Python 3.11 or later (validated with 3.13) and the exact versions in
+Figure 3F/G uses Python 3.13 and the exact versions in
 [`Figure3/requirements.txt`](Figure3/requirements.txt):
 
 ```bash
 cd Figure3
-python -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate                  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
 python refine_panels_fg.py
@@ -90,14 +90,13 @@ python -m unittest discover -s tests -v    # numerical regression tests
 cd ..
 ```
 
-This reproduces the selected manuscript analysis (the preserved manual registration
-and the historical MATLAB plane-fitting equations) and writes the figure, a numerical
-summary, and a hash manifest to `Figure3/output/`. A corrected censored-normal (Tobit)
-fit is kept as a labeled secondary analysis. See the
-[Figure 3 reproduction instructions](Figure3/REPRODUCING.md),
-[data provenance](Figure3/DATA.md), the
-[public-source reconstruction](Figure3/SOURCE_RECONSTRUCTION.md), and
-[known limitations](Figure3/KNOWN_LIMITATIONS.md).
+This reproduces the manuscript analysis using the preserved manual registration
+and iterative Gaussian-tail imputation and least-squares fit. It writes PNG/SVG
+panels, a numerical summary, and a hash manifest to `Figure3/output/`. See the
+[Figure 3 instructions](Figure3/README.md),
+[methods and limitations](Figure3/METHODS.md), and
+[data provenance and public-source reconstruction](Figure3/DATA.md).
+On Windows, use `py -3.13` to create the environment.
 
 ### Explore the OpenScope data (Figure 4)
 

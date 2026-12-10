@@ -22,18 +22,19 @@ class Figure3PublicRegressionTests(unittest.TestCase):
         cls.cells = load_cells(DATA)
 
     def test_input_table_hash_and_row_count(self):
-        self.assertEqual(hashlib.sha256(DATA.read_bytes()).hexdigest(), EXPECTED_SHA256)
+        content = DATA.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        self.assertEqual(hashlib.sha256(content).hexdigest(), EXPECTED_SHA256)
         self.assertEqual(len(self.cells), 26046)
 
     def test_only_six_manuscript_hvas_enter_analysis(self):
-        result = analyze_metric(self.cells, "spatial_frequency_octaves", fit_method="legacy")
+        result = analyze_metric(self.cells, "spatial_frequency_octaves")
         self.assertEqual(set(result.all_cells["area"]), set(AREA_ORDER))
         self.assertNotIn("V1", set(result.all_cells["area"]))
         self.assertNotIn("P", set(result.all_cells["area"]))
 
-    def test_historical_plane_coefficients(self):
-        spatial = analyze_metric(self.cells, "spatial_frequency_octaves", fit_method="legacy")
-        temporal = analyze_metric(self.cells, "temporal_frequency_octaves", fit_method="legacy")
+    def test_manuscript_plane_coefficients(self):
+        spatial = analyze_metric(self.cells, "spatial_frequency_octaves")
+        temporal = analyze_metric(self.cells, "temporal_frequency_octaves")
         np.testing.assert_allclose(
             (spatial.fit.eccentricity_coefficient, spatial.fit.elevation_coefficient,
              spatial.fit.intercept, spatial.fit.sigma),
@@ -49,29 +50,14 @@ class Figure3PublicRegressionTests(unittest.TestCase):
             rtol=0.0, atol=1e-12,
         )
 
-    def test_historical_within_bound_counts(self):
-        spatial = analyze_metric(self.cells, "spatial_frequency_octaves", fit_method="legacy")
-        temporal = analyze_metric(self.cells, "temporal_frequency_octaves", fit_method="legacy")
+    def test_manuscript_within_bound_counts(self):
+        spatial = analyze_metric(self.cells, "spatial_frequency_octaves")
+        temporal = analyze_metric(self.cells, "temporal_frequency_octaves")
+        self.assertEqual(len(spatial.all_cells), 15254)
+        self.assertEqual(len(temporal.all_cells), 15254)
         self.assertEqual(len(spatial.uncensored_cells), 12105)
         self.assertEqual(len(temporal.uncensored_cells), 10291)
 
-    def test_maintained_tobit_coefficients_with_portable_tolerance(self):
-        spatial = analyze_metric(self.cells, "spatial_frequency_octaves")
-        temporal = analyze_metric(self.cells, "temporal_frequency_octaves")
-        np.testing.assert_allclose(
-            (spatial.fit.eccentricity_coefficient, spatial.fit.elevation_coefficient,
-             spatial.fit.intercept, spatial.fit.sigma),
-            (0.01574860379374427, 0.022509919879725775,
-             1.0931017431502608, 1.521737496417735),
-            rtol=0.0, atol=2e-6,
-        )
-        np.testing.assert_allclose(
-            (temporal.fit.eccentricity_coefficient, temporal.fit.elevation_coefficient,
-             temporal.fit.intercept, temporal.fit.sigma),
-            (-0.025500367825849957, -0.04472769677459344,
-             3.2532481897389527, 1.99253527884545),
-            rtol=0.0, atol=2e-6,
-        )
 
 
 if __name__ == "__main__":

@@ -18,7 +18,20 @@ from PIL import Image
 from scipy.io import loadmat
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from registration import LEGACY_PARAMETERS, unpack_affine
+# MATLAB affine2d: [x_out, y_out] = [x_source, y_source] @ linear + translation.
+LEGACY_PARAMETERS = np.asarray((-1.0, 0.5, 0.5, 1.05, 370.0, -180.0))
+
+
+def unpack_affine(parameters):
+    parameters = np.asarray(parameters, dtype=float)
+    if parameters.shape != (6,):
+        raise ValueError("An affine transform requires six parameters")
+    linear = np.asarray((
+        (parameters[0], parameters[1]),
+        (parameters[2], parameters[3]),
+    ))
+    translation = parameters[4:6]
+    return linear, translation
 
 
 HERE = Path(__file__).resolve().parent
@@ -138,7 +151,6 @@ def _warp_zhuang_map(values, output_shape, parameters=LEGACY_PARAMETERS):
 def load_registration_inputs(
     source_root: Path,
     zhuang_root: Path | None = None,
-    include_registration_columns: bool = True,
 ):
     """Load common-map cell positions, Han retinotopy, and Zhuang maps."""
 
@@ -159,21 +171,6 @@ def load_registration_inputs(
     session_transforms = load_session_transforms(
         retinotopy_root / "code_dependency" / "data_script_spatial_organization.m"
     )
-    measured_azimuth = measured_elevation = None
-    if include_registration_columns:
-        measured_retinotopy = loadmat(
-            retinotopy_root / "Cellrets.mat", simplify_cells=True
-        )
-        measured_azimuth = np.asarray(
-            measured_retinotopy["vec_az_circ"], dtype=float
-        ).reshape(-1)
-        # The historical comparison reverses the stored elevation sign. The
-        # additional display-only factor of 0.8 is unnecessary because objective
-        # fitting estimates a global linear value calibration for each dimension.
-        measured_elevation = -np.asarray(
-            measured_retinotopy["vec_el_circ"], dtype=float
-        ).reshape(-1)
-
     # The published MATLAB structure uses NaN for some unassigned cells.
     area_id = _stack(records, "area_id", float)
     animal_id = _stack(records, "animal_id", float)
@@ -208,16 +205,11 @@ def load_registration_inputs(
                 collected.append((
                     source_index, area_id[source_index], animal_id[source_index],
                     common_i[offset], common_j[offset],
-                    (measured_azimuth[source_index]
-                     if measured_azimuth is not None else np.nan),
-                    (measured_elevation[source_index]
-                     if measured_elevation is not None else np.nan),
                     sf_octaves[source_index], tf_octaves[source_index],
                 ))
 
     aligned = pd.DataFrame.from_records(collected, columns=(
         "source_cell_index", "area_id", "animal_id", "common_i", "common_j",
-        "han_1p_azimuth", "han_1p_elevation",
         "spatial_frequency_octaves", "temporal_frequency_octaves",
     ))
 
@@ -248,21 +240,19 @@ def load_registration_inputs(
 def extract(
     source_root: Path,
     zhuang_root: Path | None = None,
-    registration_parameters=LEGACY_PARAMETERS,
-    include_registration_columns: bool = False,
 ) -> pd.DataFrame:
-    """Extract the compact cell table under a specified global affine."""
+    """Extract the compact cell table using the manuscript affine."""
 
     aligned, altitude_source, azimuth_source, output_shape = (
         load_registration_inputs(
-            source_root, zhuang_root, include_registration_columns
+            source_root, zhuang_root
         )
     )
     altitude_map = _warp_zhuang_map(
-        altitude_source, output_shape, registration_parameters
+        altitude_source, output_shape, LEGACY_PARAMETERS
     )
     azimuth_map = _warp_zhuang_map(
-        azimuth_source, output_shape, registration_parameters
+        azimuth_source, output_shape, LEGACY_PARAMETERS
     )
 
     # MATLAB round is half-away-from-zero; all valid coordinates are positive.
@@ -287,10 +277,6 @@ def extract(
         "elevation_deg", "eccentricity_deg", "spatial_frequency_octaves",
         "temporal_frequency_octaves",
     ]
-    if include_registration_columns:
-        columns.extend((
-            "common_i", "common_j", "han_1p_azimuth", "han_1p_elevation"
-        ))
     return aligned[columns]
 
 
@@ -302,7 +288,7 @@ def parse_args():
     )
     parser.add_argument(
         "--output", type=Path,
-        default=HERE / "data" / "han2022_figure3fg.csv",
+        default=HERE.parent / "work" / "reconstructed.csv",
     )
     parser.add_argument(
         "--zhuang-root", type=Path,

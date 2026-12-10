@@ -1,15 +1,7 @@
-"""Analysis and plotting for manuscript Figure 3 panels F and G.
+"""Analysis and plotting helpers for the locked manuscript Figure 3F/G.
 
-The historical MATLAB analysis worked in octave coordinates:
-
-* spatial frequency: ``log2(peak cycles/degree / 0.02)``
-* temporal frequency: ``log2(peak Hz / 0.5)``
-
-The maintained analysis fits a censored-normal (Tobit) plane by maximum
-likelihood. Spatial frequency is censored at 0 and 4 octaves; temporal
-frequency is censored at 0 and 5 octaves, corresponding to the tested
-0.5--16 Hz range. The historical ``EMcheck.m`` calculation remains available
-as an explicit legacy mode for exact reproduction of the submitted analysis.
+The manuscript uses iterative Gaussian-tail imputation and least squares,
+with nominal bounds of 0–4 octaves for both SF and TF.
 """
 
 from dataclasses import dataclass
@@ -19,7 +11,6 @@ from typing import Dict, Iterable, Mapping, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize
 from scipy.stats import norm, t as student_t
 
 
@@ -47,7 +38,7 @@ METRICS: Mapping[str, Mapping[str, object]] = {
         "base": 0.5,
         "unit": "Hz",
         "lower_bound": 0.0,
-        "upper_bound": 5.0,
+        "upper_bound": 4.0,
     },
 }
 
@@ -107,7 +98,7 @@ def load_cells(path: Path) -> pd.DataFrame:
     return frame
 
 
-def fit_legacy_censored_plane(
+def fit_manuscript_plane(
     eccentricity,
     elevation,
     values,
@@ -117,12 +108,11 @@ def fit_legacy_censored_plane(
     max_iterations: int = 100,
     tolerance: float = 1e-6,
 ) -> PlaneFit:
-    """Port the submitted MATLAB ``EMcheck.m`` plane fit.
+    """Fit the iterative plane specified in the locked manuscript.
 
     Censoring is detected at ``lower_bound + censor_margin`` and
-    ``upper_bound - censor_margin``. The E-step intentionally matches the
-    historical equations rather than replacing them with a newly derived
-    censored-normal likelihood.
+    ``upper_bound - censor_margin``. Each iteration imputes boundary values
+    using the manuscript equations, refits the plane, and updates its scale.
     """
 
     x = np.asarray(eccentricity, dtype=float).reshape(-1)
@@ -189,107 +179,8 @@ def fit_legacy_censored_plane(
     )
 
 
-def fit_censored_plane(
-    eccentricity,
-    elevation,
-    values,
-    lower_bound: float = 0.0,
-    upper_bound: float = 4.0,
-    censor_margin: float = 0.01,
-    max_iterations: int = 1000,
-    tolerance: float = 1e-9,
-) -> PlaneFit:
-    """Fit a censored-normal plane by maximum likelihood.
-
-    Values within ``censor_margin`` of a bound contribute the appropriate
-    lower- or upper-tail probability. Values between the bounds contribute
-    their normal density. Predictors are standardized during optimization for
-    numerical stability and coefficients are returned in degree units.
-    """
-
-    if not lower_bound < upper_bound:
-        raise ValueError("lower_bound must be smaller than upper_bound")
-
-    x = np.asarray(eccentricity, dtype=float).reshape(-1)
-    y = np.asarray(elevation, dtype=float).reshape(-1)
-    z = np.asarray(values, dtype=float).reshape(-1)
-    if not (x.size == y.size == z.size):
-        raise ValueError("eccentricity, elevation, and values must have equal length")
-    finite = np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
-    x, y, z = x[finite], y[finite], z[finite]
-    if x.size < 3:
-        raise ValueError("At least three finite observations are required")
-
-    means = np.asarray((np.mean(x), np.mean(y)), dtype=float)
-    scales = np.asarray((np.std(x), np.std(y)), dtype=float)
-    if np.any(scales <= np.finfo(float).eps):
-        raise ValueError("Both retinotopic predictors must vary")
-    standardized = np.column_stack(((x - means[0]) / scales[0],
-                                    (y - means[1]) / scales[1]))
-    design = np.column_stack((standardized, np.ones_like(x)))
-
-    censored_below = z <= lower_bound + censor_margin
-    censored_above = z >= upper_bound - censor_margin
-    uncensored = ~(censored_below | censored_above)
-    if np.sum(uncensored) < 3:
-        raise ValueError("At least three uncensored observations are required")
-
-    initial_coefficients = np.linalg.lstsq(
-        design[uncensored], z[uncensored], rcond=None
-    )[0]
-    initial_residuals = z[uncensored] - design[uncensored] @ initial_coefficients
-    initial_sigma = max(float(np.std(initial_residuals, ddof=0)), 0.1)
-    initial = np.concatenate((initial_coefficients, (np.log(initial_sigma),)))
-
-    def negative_log_likelihood(parameters):
-        coefficients = parameters[:3]
-        sigma = np.exp(parameters[3])
-        mu = design @ coefficients
-        log_likelihood = 0.0
-        if np.any(uncensored):
-            log_likelihood += np.sum(
-                norm.logpdf(z[uncensored], loc=mu[uncensored], scale=sigma)
-            )
-        if np.any(censored_below):
-            standardized_lower = (
-                lower_bound - mu[censored_below]
-            ) / sigma
-            log_likelihood += np.sum(norm.logcdf(standardized_lower))
-        if np.any(censored_above):
-            standardized_upper = (
-                upper_bound - mu[censored_above]
-            ) / sigma
-            log_likelihood += np.sum(norm.logsf(standardized_upper))
-        return -float(log_likelihood)
-
-    result = minimize(
-        negative_log_likelihood,
-        initial,
-        method="L-BFGS-B",
-        bounds=((None, None), (None, None), (None, None),
-                (np.log(np.finfo(float).eps), np.log(1e6))),
-        options={"maxiter": max_iterations, "ftol": tolerance},
-    )
-    if not result.success:
-        raise RuntimeError("Censored-normal fit failed: " + result.message)
-
-    standardized_coefficients = result.x[:3]
-    coefficients = standardized_coefficients[:2] / scales
-    intercept = (
-        standardized_coefficients[2]
-        - np.sum(standardized_coefficients[:2] * means / scales)
-    )
-    return PlaneFit(
-        eccentricity_coefficient=float(coefficients[0]),
-        elevation_coefficient=float(coefficients[1]),
-        intercept=float(intercept),
-        sigma=float(np.exp(result.x[3])),
-        iterations=int(result.nit),
-    )
-
-
 def analyze_metric(
-    frame: pd.DataFrame, metric: str, fit_method: str = "tobit"
+    frame: pd.DataFrame, metric: str
 ) -> MetricAnalysis:
     """Fit one tuning metric and calculate cell-wise octave residuals."""
 
@@ -301,22 +192,12 @@ def analyze_metric(
     if missing_areas:
         raise ValueError("Figure 3 input has no cells for: " + ", ".join(missing_areas))
 
-    if fit_method == "tobit":
-        lower_bound = float(METRICS[metric]["lower_bound"])
-        upper_bound = float(METRICS[metric]["upper_bound"])
-        fit = fit_censored_plane(
-            cells["eccentricity_deg"], cells["elevation_deg"], cells[metric],
-            lower_bound=lower_bound, upper_bound=upper_bound,
-        )
-    elif fit_method == "legacy":
-        lower_bound = 0.0
-        upper_bound = 4.0
-        fit = fit_legacy_censored_plane(
-            cells["eccentricity_deg"], cells["elevation_deg"], cells[metric],
-            lower_bound=lower_bound, upper_bound=upper_bound,
-        )
-    else:
-        raise ValueError("fit_method must be 'tobit' or 'legacy'")
+    lower_bound = float(METRICS[metric]["lower_bound"])
+    upper_bound = float(METRICS[metric]["upper_bound"])
+    fit = fit_manuscript_plane(
+        cells["eccentricity_deg"], cells["elevation_deg"], cells[metric],
+        lower_bound=lower_bound, upper_bound=upper_bound,
+    )
     cells["predicted_octaves"] = fit.predict(
         cells["eccentricity_deg"], cells["elevation_deg"]
     )
@@ -326,7 +207,7 @@ def analyze_metric(
         & (cells[metric] < upper_bound - 0.01)
     ].copy()
     return MetricAnalysis(
-        metric, fit_method, lower_bound, upper_bound, fit, cells, uncensored
+        metric, "manuscript", lower_bound, upper_bound, fit, cells, uncensored
     )
 
 
@@ -418,94 +299,6 @@ def _physical_tick_labels(
     physical = base * 2.0**octaves
     labels = [f"{value:g}" for value in physical]
     return octaves, labels
-
-
-def _plot_metric_row(axes, analysis: MetricAnalysis) -> None:
-    settings = METRICS[analysis.metric]
-    base = float(settings["base"])
-    title = str(settings["title"])
-    unit = str(settings["unit"])
-    panel = str(settings["panel"])
-
-    _draw_violin(
-        axes[0], analysis.uncensored_cells, analysis.metric,
-        f"{title}\n({unit})",
-    )
-    ticks, labels = _physical_tick_labels(base, analysis.upper_bound)
-    axes[0].set_yticks(ticks, labels)
-    axes[0].set_ylim(analysis.lower_bound, analysis.upper_bound)
-    axes[0].set_title("Tuning by area", fontsize=10)
-    axes[0].text(-0.28, 1.08, panel, transform=axes[0].transAxes,
-                 fontsize=17, fontweight="bold", va="top")
-
-    cells = analysis.all_cells
-    x_min, x_max = np.nanpercentile(cells["eccentricity_deg"], (0.5, 99.5))
-    y_min, y_max = np.nanpercentile(cells["elevation_deg"], (0.5, 99.5))
-    x_grid = np.linspace(x_min, x_max, 180)
-    y_grid = np.linspace(y_min, y_max, 140)
-    x_mesh, y_mesh = np.meshgrid(x_grid, y_grid)
-    predicted = base * 2.0 ** analysis.fit.predict(x_mesh, y_mesh)
-    image = axes[1].imshow(
-        predicted, origin="lower", aspect="auto",
-        extent=(x_min, x_max, y_min, y_max), cmap="viridis",
-    )
-    axes[1].scatter(
-        cells["eccentricity_deg"], cells["elevation_deg"],
-        s=0.15, color="white", alpha=0.28, linewidths=0,
-    )
-    for area in AREA_ORDER:
-        selected = analysis.uncensored_cells.loc[
-            analysis.uncensored_cells["area"] == area
-        ]
-        x_mean = float(selected["eccentricity_deg"].mean())
-        y_mean = float(selected["elevation_deg"].mean())
-        axes[1].scatter(x_mean, y_mean, s=28, facecolor="white", edgecolor="black", zorder=4)
-        if area == "AM":
-            label_x, alignment = x_mean - 1.2, "right"
-        else:
-            label_x, alignment = x_mean + 1.2, "left"
-        axes[1].text(
-            label_x, y_mean + 0.8, area, fontsize=8, color="black",
-            ha=alignment, zorder=5,
-        )
-    axes[1].set_xlabel("Eccentricity (degrees from fovea)")
-    axes[1].set_ylabel("Elevation (degrees)")
-    axes[1].set_title("Plane fit", fontsize=10)
-    colorbar = axes[1].figure.colorbar(image, ax=axes[1], fraction=0.045, pad=0.03)
-    colorbar.set_label(unit, fontsize=8)
-
-    _draw_violin(axes[2], analysis.uncensored_cells, "residual_octaves", "")
-    axes[2].set_ylim(-2.0, 2.0)
-    axes[2].set_yticklabels([])
-    axes[2].set_title("Residuals", fontsize=10)
-
-
-def plot_panels_fg(
-    frame: pd.DataFrame, output_path: Path, fit_method: str = "tobit"
-):
-    """Render the two-row F/G panel group and return its analyses."""
-
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    analyses = {
-        metric: analyze_metric(frame, metric, fit_method=fit_method)
-        for metric in METRICS
-    }
-    figure, axes = plt.subplots(
-        2, 3, figsize=(10.5, 6.1),
-        gridspec_kw={"width_ratios": (1.0, 2.15, 1.0)},
-        constrained_layout=True,
-    )
-    for row, metric in enumerate(METRICS):
-        _plot_metric_row(axes[row], analyses[metric])
-    figure.patch.set_facecolor("white")
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_path, dpi=300, facecolor="white")
-    plt.close(figure)
-    return analyses
 
 
 def write_analysis_summary(

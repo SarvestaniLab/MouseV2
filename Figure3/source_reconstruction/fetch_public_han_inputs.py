@@ -43,7 +43,7 @@ def main() -> None:
     parser.add_argument(
         "--provenance",
         type=Path,
-        default=Path(__file__).resolve().parents[2] / "figure3/data/provenance.json",
+        default=Path(__file__).resolve().parents[1] / "data/provenance_legacy_registration.json",
     )
     args = parser.parse_args()
 
