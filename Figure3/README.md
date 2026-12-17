@@ -1,60 +1,51 @@
 # Figure 3F/G: tuning differences after accounting for retinotopy
 
-This directory reproduces manuscript Figure 3 panels F and G. It reanalyzes
-the spatial- and temporal-frequency tuning data of Han et al. (2022) after the
-preserved manual registration to the azimuth and elevation maps of Zhuang et
-al. (2017).
+This package reproduces panels F and G of the locked manuscript **A single
+complex V2 in mouse visual cortex**. It reanalyzes Han et al. (2022) tuning data
+using the preserved manual registration to Zhuang et al. (2017) retinotopic maps.
 
-The primary command reproduces the selected manuscript analysis: the preserved
-manual registration together with the historical MATLAB plane-fitting equations.
-The repository also retains a corrected censored-normal maximum-likelihood fit
-as an explicitly labeled secondary analysis.
+There is one analysis: the manuscript's iterative Gaussian-tail imputation and
+least-squares fit, with 0–4 octave bounds for both metrics (0.02–0.32 cycles/degree
+for SF and 0.5–8 Hz for TF). Both planes include 15,254 cells; displayed
+within-bound populations contain 12,105 SF cells and 10,291 TF cells.
 
-## Quick start
+## Reproduce the panels
 
-Python 3.11 or later is recommended. From this directory:
+From the repository root, create a separate environment:
 
-```powershell
-python -m venv .venv
-\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python refine_panels_fg.py
+```sh
+python3.13 -m venv .venv-figure3
+source .venv-figure3/bin/activate
+python -m pip install -r Figure3/requirements.txt
+python Figure3/refine_panels_fg.py
+python -m unittest discover -s Figure3/tests -v
 ```
 
-On macOS or Linux, activate the environment with `source .venv/bin/activate`.
+On Windows, use `py -3.13` and `.venv-figure3\Scripts\Activate.ps1`.
+Outputs are `Figure3/output/figure3_fg.png`, `.svg`, `_summary.json`, and
+`_manifest.json`. Use `--output-dir PATH` to choose another destination.
+The renderer requests Arial; install it for the intended typography. A fallback
+font changes appearance but not numerical results.
 
-The command writes PNG and SVG versions of the figure, a numerical analysis
-summary, and a hash manifest beneath `output/`.
+## Validation
 
-Run the regression tests with:
+The tests check the input table, selected areas, fit coefficients, and manuscript
+cell counts. The pinned dependencies were originally validated on Windows with
+Python 3.13.2. The current package also passed tests and rendered on Python 3.12.4
+with NumPy 1.26.4, pandas 2.2.2, SciPy 1.13.1, and Matplotlib 3.8.4; the pinned
+environment and public download were not rerun during this cleanup.
 
-```powershell
-python -m unittest discover -s tests -v
-```
+The output manifest records the CRLF-normalized input hash and raw PNG/SVG
+hashes. Image hashes can vary with operating system and fonts; the command does
+not assert image identity with the manuscript PDF.
 
-See [REPRODUCING.md](REPRODUCING.md) for the complete workflow,
-[DATA.md](DATA.md) for input provenance and licensing, [METHODS.md](METHODS.md)
-for the figure legend and analysis details, and
-[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for interpretation caveats. The
-public-source derivation can be repeated with
-[SOURCE_RECONSTRUCTION.md](SOURCE_RECONSTRUCTION.md); its completed verification
-is recorded in [PUBLIC_DATA_AUDIT.md](PUBLIC_DATA_AUDIT.md).
-The bundled table can also be rebuilt solely from public upstream files; see
-[SOURCE_RECONSTRUCTION.md](SOURCE_RECONSTRUCTION.md) and the completed
-[public-data audit](PUBLIC_DATA_AUDIT.md).
+## Package contents
 
-## Scope
+- [METHODS.md](METHODS.md): figure legend, analysis, and interpretation limits.
+- [DATA.md](DATA.md): source attribution, input hashes, and public-source reconstruction.
+- `panels_fg.py` and `refine_panels_fg.py`: analysis and figure rendering.
+- `source_reconstruction/`: download, extract, and compare the source table.
+- `data/`: bundled cell table and source-file provenance.
+- `tests/`: numerical regression checks.
 
-This release covers panels F and G only. It includes the minimal public-source
-reconstruction path for the bundled table, but intentionally omits exploratory
-objective registrations, field-sign audits, per-mouse QC sheets, and other
-development workflows that are not required to reproduce the selected panels.
-
-## References
-
-- Han X, Vermaercke B, Bonin V. Diversity of spatiotemporal coding reveals
-  specialized visual processing streams in the mouse cortex. *Nature
-  Communications* 13, 3249 (2022). <https://doi.org/10.1038/s41467-022-29656-z>
-- Zhuang J, Ng L, Williams D, Valley M, Li Y, Garrett M, Waters J. An extended
-  retinotopic map of mouse cortex. *eLife* 6:e18372 (2017).
-  <https://doi.org/10.7554/eLife.18372>
+This package covers panels F/G; panels A–E are outside its scope.

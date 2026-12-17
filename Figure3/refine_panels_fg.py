@@ -1,8 +1,9 @@
-"""Publication layout preserving the selected full-legacy F/G analysis.
+"""Publication layout for the locked manuscript Figure 3F/G.
 
-Run from the repository root: python figure3/refine_panels_fg.py
+Run from the repository root: python Figure3/refine_panels_fg.py
 """
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -22,19 +23,32 @@ from panels_fg import (
 HERE = Path(__file__).resolve().parent
 
 
+def canonical_csv_sha256(path):
+    content = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return hashlib.sha256(content).hexdigest()
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=HERE / "output")
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
     source = HERE / "data/han2022_figure3fg_legacy_registration.csv"
-    output = HERE / "output"
-    output.mkdir(exist_ok=True)
-    stem = output / "figure3_fg_full_legacy_refined"
+    output = args.output_dir
+    output.mkdir(parents=True, exist_ok=True)
+    name = "figure3_fg"
+    stem = output / name
     cells = load_cells(source)
-    analyses = {key: analyze_metric(cells, key, fit_method="legacy")
+    analyses = {key: analyze_metric(cells, key)
                 for key in METRICS}
     with plt.rc_context({
         "font.family": "Arial", "font.size": 8,
         "axes.labelsize": 9, "axes.titlesize": 10,
         "axes.linewidth": 0.7, "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "svg.fonttype": "none", "svg.hashsalt": "figure3-full-legacy",
+        "svg.fonttype": "none", "svg.hashsalt": "figure3-manuscript",
         "savefig.facecolor": "white",
     }):
         fig = plt.figure(figsize=(11.2, 6.4))
@@ -113,9 +127,9 @@ def main():
         plt.close(fig)
     write_analysis_summary(analyses, Path(str(stem) + "_summary.json"))
     manifest = {
-        "registration": "legacy", "fit_method": "legacy",
-        "input_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-        "analysis_target": "selected manuscript Figure 3F/G full-legacy workflow",
+        "registration": "preserved_manual", "fit_method": "manuscript",
+        "input_sha256": canonical_csv_sha256(source),
+        "analysis_target": "locked manuscript Figure 3F/G",
         "svg": ("Single 1200 x 800 embedded image per plane background; "
                 "raster colorbar fills; vector overlays, axes, and violins"),
         "outputs": {suffix: hashlib.sha256(stem.with_suffix(suffix).read_bytes()).hexdigest()

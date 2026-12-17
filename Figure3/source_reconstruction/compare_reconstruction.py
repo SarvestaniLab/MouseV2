@@ -58,6 +58,8 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered)
     print(rendered, end="")
+    if not report.get("all_values_match", False):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
